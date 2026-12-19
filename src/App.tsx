@@ -36,6 +36,7 @@ const INITIAL_HUD: HudSnapshot = {
   currentBatter: TEAMS[1].lineup[0],
   pitcherStamina: 100,
   selectedPitch: '4F',
+  swingMode: 'CONTACT',
   lastPitchText: '',
   callout: null,
   muted: false,
@@ -55,10 +56,7 @@ export function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [boxScoreOpen, setBoxScoreOpen] = useState(false);
-  const [showTouchControls, setShowTouchControls] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 900;
-  });
+  const [showTouchControls, setShowTouchControls] = useState<boolean>(true);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -124,12 +122,15 @@ export function App() {
         />
       )}
 
-      {/* Mobile & Mouse On-Screen Touch Gamepad */}
+      {/* Baseball 9 On-Screen Controls (Works on Mobile Touch + Desktop Mouse!) */}
       {isPlaying && controllerRef.current && (
         <TouchControls
           hud={hud}
           input={controllerRef.current.input}
           visible={showTouchControls}
+          onSetSwingMode={(mode) => controllerRef.current?.setSwingMode(mode)}
+          onSetPitch={(pitch) => controllerRef.current?.setSelectedPitch(pitch)}
+          onDragAim={(dx, dy) => controllerRef.current?.adjustAimByDelta(dx, dy)}
         />
       )}
 

@@ -136,12 +136,13 @@ export class GameController {
   private runners: RunnerEntity[] = [];
   private controlledFielderId: FieldPosition = 'SS';
   private queuedThrowBase: BaseIndex | null = null;
-  private autoFielding = false;
+  private autoFielding = true;
 
   // At-Bat controls & anims
   private aimX = 0;
   private aimZ = 0.52;
   private selectedPitch: PitchType = '4F';
+  private swingMode: 'CONTACT' | 'POWER' | 'BUNT' = 'CONTACT';
   private lastPitchText = '';
   private stealArmed = false;
   private selectedRunnerBase: BaseIndex | null = null;
@@ -328,6 +329,21 @@ export class GameController {
   public toggleAutoFielding(): void {
     this.autoFielding = !this.autoFielding;
     this.emitHud();
+  }
+
+  public setSwingMode(mode: 'CONTACT' | 'POWER' | 'BUNT'): void {
+    this.swingMode = mode;
+    this.emitHud();
+  }
+
+  public setSelectedPitch(pitch: PitchType): void {
+    this.selectedPitch = pitch;
+    this.emitHud();
+  }
+
+  public adjustAimByDelta(dx: number, dy: number): void {
+    this.aimX = clamp(this.aimX + dx, -1.35, 1.35);
+    this.aimZ = clamp(this.aimZ - dy, -0.25, 1.25);
   }
 
   public selectRunnerBase(base: BaseIndex | null): void {
@@ -563,13 +579,18 @@ export class GameController {
     this.updateAimFromInput(dt);
 
     if (this.playerIsBatting) {
+      // Baseball 9 Swing Mode shortcuts (1=Contact, 2=Power, 3=Bunt)
+      if (actions.includes('PITCH_SELECT_1')) this.setSwingMode('CONTACT');
+      if (actions.includes('PITCH_SELECT_2')) this.setSwingMode('POWER');
+      if (actions.includes('PITCH_SELECT_3')) this.setSwingMode('BUNT');
+
       // Allow pre-pitch steal arming
       if (actions.includes('STEAL') && this.runners.length > 0) {
         this.stealArmed = !this.stealArmed;
         this.emitHud();
       }
       // CPU pitcher delivers after brief authentic pause
-      if (this.phaseTimer >= 1.05) {
+      if (this.phaseTimer >= 0.95) {
         const cpuPlan = chooseCpuPitch(
           this.balls,
           this.strikes,
@@ -623,47 +644,28 @@ export class GameController {
   }
 
   private updatePitchMeter(dt: number, actions: string[]): void {
-    const sweepSpeed = this.pitchMeter.isPowerPitch ? 2.15 : 1.75;
-    if (this.pitchMeter.stage === 'POWER') {
-      this.pitchMeter.powerValue += this.pitchMeter.direction * sweepSpeed * dt;
-      if (this.pitchMeter.powerValue >= 1) {
-        this.pitchMeter.powerValue = 1;
-        this.pitchMeter.direction = -1;
-      } else if (this.pitchMeter.powerValue <= 0.1) {
-        this.pitchMeter.powerValue = 0.1;
-        this.pitchMeter.direction = 1;
-      }
+    // Baseball 9 Shrinking Accuracy Ring:
+    // Ring shrinks from 0 -> 1 over ~0.85s; tap or release near 0.85 for PERFECT pitch!
+    this.pitchMeter.powerValue += dt * 1.18;
+    const locked =
+      actions.includes('PITCH_ACTION') ||
+      actions.includes('SWING_NORMAL') ||
+      this.pitchMeter.powerValue >= 1.05;
 
-      if (actions.includes('PITCH_ACTION') || actions.includes('SWING_NORMAL')) {
-        this.pitchMeter.stage = 'ACCURACY';
-        this.pitchMeter.accuracyValue = -1;
-        this.pitchMeter.direction = 1;
-      }
-    } else if (this.pitchMeter.stage === 'ACCURACY') {
-      const accSpeed = this.pitchMeter.isPowerPitch ? 2.8 : 2.25;
-      this.pitchMeter.accuracyValue += this.pitchMeter.direction * accSpeed * dt;
-      if (this.pitchMeter.accuracyValue >= 1) {
-        this.pitchMeter.accuracyValue = 1;
-        this.pitchMeter.direction = -1;
-      } else if (this.pitchMeter.accuracyValue <= -1) {
-        this.pitchMeter.accuracyValue = -1;
-        this.pitchMeter.direction = 1;
-      }
-
-      if (actions.includes('PITCH_ACTION') || actions.includes('SWING_NORMAL')) {
-        this.pitchMeter.stage = 'DONE';
-        this.pitchMeter.active = false;
-        const powerBoost = this.pitchMeter.isPowerPitch
-          ? Math.min(1.15, this.pitchMeter.powerValue + 0.12)
-          : this.pitchMeter.powerValue;
-        this.startPitchWindup(
-          this.selectedPitch,
-          powerBoost,
-          this.pitchMeter.accuracyValue,
-          this.aimX,
-          this.aimZ,
-        );
-      }
+    if (locked) {
+      const clampedVal = clamp(this.pitchMeter.powerValue, 0.2, 1.05);
+      // Sweet spot is at 0.85 (ring converges right onto inner bullseye)
+      const accuracyErr = clamp((clampedVal - 0.85) * 3.2, -1, 1);
+      const powerVal = clamp(1.05 - Math.abs(clampedVal - 0.85) * 1.4, 0.55, 1.08);
+      this.pitchMeter.stage = 'DONE';
+      this.pitchMeter.active = false;
+      this.startPitchWindup(
+        this.selectedPitch,
+        powerVal,
+        accuracyErr,
+        this.aimX,
+        this.aimZ,
+      );
     }
   }
 
@@ -790,9 +792,13 @@ export class GameController {
         } else if (actions.includes('SWING_NORMAL')) {
           const isShiftPower =
             this.input.isKeyHeld('ShiftLeft') || this.input.isKeyHeld('ShiftRight');
-          this.startBatterSwing(
-            this.batterAnim.buntActive ? 'BUNT' : isShiftPower ? 'POWER' : 'NORMAL',
-          );
+          const modeSwing: SwingType =
+            this.batterAnim.buntActive || this.swingMode === 'BUNT'
+              ? 'BUNT'
+              : isShiftPower || this.swingMode === 'POWER'
+                ? 'POWER'
+                : 'NORMAL';
+          this.startBatterSwing(modeSwing);
         }
       }
     } else {
@@ -1702,6 +1708,7 @@ export class GameController {
         pitcherAnim: this.activePitcherAnim,
         pitchMeter: this.pitchMeter,
         playerIsBatting: this.playerIsBatting,
+        swingMode: this.swingMode,
         aimX: this.aimX,
         aimZ: this.aimZ,
         selectedPitch: this.selectedPitch,
@@ -1752,6 +1759,7 @@ export class GameController {
       currentBatter: this.currentBatter,
       pitcherStamina: this.activePitcherAnim.stamina,
       selectedPitch: this.selectedPitch,
+      swingMode: this.swingMode,
       lastPitchText: this.lastPitchText,
       callout: this.callout ? { ...this.callout } : null,
       muted: this.sound.muted,

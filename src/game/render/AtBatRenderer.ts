@@ -7,6 +7,7 @@ import {
   type PitchMeterState,
   type PitchType,
   type PlayerStats,
+  type SwingMode,
   type TeamPalette,
 } from '../types';
 import {
@@ -19,10 +20,10 @@ export const AT_BAT_W = 960;
 export const AT_BAT_H = 540;
 
 export const STRIKE_ZONE_RECT = {
-  x: 436,
-  y: 374,
-  w: 88,
-  h: 94,
+  x: 426,
+  y: 356,
+  w: 108,
+  h: 112,
 } as const;
 
 export interface AtBatRenderState {
@@ -34,6 +35,7 @@ export interface AtBatRenderState {
   pitcherAnim: PitcherAnimState;
   pitchMeter: PitchMeterState;
   playerIsBatting: boolean;
+  swingMode: SwingMode;
   aimX: number; // -1..1
   aimZ: number; // 0..1
   selectedPitch: PitchType;
@@ -60,11 +62,24 @@ export function zoneToScreen(aimX: number, aimZ: number): { x: number; y: number
   return { x: Math.round(x), y: Math.round(y) };
 }
 
-const PITCH_BREAK_OFFSETS: Record<PitchType, { dx: number; dy: number; label: string }> = {
-  '4F': { dx: 0, dy: -10, label: '4-SEAM' },
-  CB: { dx: 8, dy: 26, label: 'CURVE' },
-  SL: { dx: 24, dy: 12, label: 'SLIDER' },
-  CH: { dx: -8, dy: 18, label: 'CHANGE' },
+export function screenToZone(
+  sx: number,
+  sy: number,
+): { aimX: number; aimZ: number } {
+  const cx = STRIKE_ZONE_RECT.x + STRIKE_ZONE_RECT.w / 2;
+  const aimX = (sx - cx) / (STRIKE_ZONE_RECT.w / 2);
+  const aimZ = 1 - (sy - STRIKE_ZONE_RECT.y) / STRIKE_ZONE_RECT.h;
+  return {
+    aimX: Math.max(-1.35, Math.min(1.35, aimX)),
+    aimZ: Math.max(-0.25, Math.min(1.25, aimZ)),
+  };
+}
+
+const PITCH_BREAK_OFFSETS: Record<PitchType, { dx: number; dy: number }> = {
+  '4F': { dx: 0, dy: -8 },
+  CB: { dx: 10, dy: 30 },
+  SL: { dx: 28, dy: 14 },
+  CH: { dx: -10, dy: 20 },
 };
 
 export class AtBatRenderer {
@@ -90,37 +105,29 @@ export class AtBatRenderer {
       ctx.fillRect(0, 0, AT_BAT_W, AT_BAT_H);
     }
 
-    // 2. Live numbers on the stadium's centerfield scoreboard
+    // 2. Live numbers on centerfield stadium scoreboard
     this.drawCenterfieldScoreboardOverlay(ctx, state);
 
-    // 3. Pitcher on the raised clay mound (center x=480, y=384)
+    // 3. Pitcher on mound
     this.drawPitcher(ctx, state);
 
-    // 4. Translucent Strike Zone & Aim Reticle / Timing Ring
+    // 4. Baseball 9 Style Translucent Strike Zone, Batting Cursor & Pitching Circle
     this.drawStrikeZoneAndReticle(ctx, state);
 
     // 5. Catcher & Umpire behind home plate
     this.drawShadow(ctx, 480, 526, 36, 9);
     drawImgAnchored(ctx, this.assets.catcher, 478, 534, 0.92, false);
-    drawImgAnchored(ctx, this.assets.umpire, 526, 538, 0.95, false);
+    drawImgAnchored(ctx, this.assets.umpire, 528, 538, 0.94, false);
 
-    // 6. Batter in left or right batter's box (drawn in crisp Neo Geo scale)
+    // 6. Batter in batter's box
     this.drawBatter(ctx, state);
 
-    // 7. 3D Foreshortened Baseball & Ground Shadow
+    // 7. 3D Foreshortened Baseball + Pitch Predictor Ring
     if (state.ball.active && state.ball.isPitch) {
       this.drawPitchBall(ctx, state);
     }
 
-    // 8. Pitch Velocity/Accuracy Meter (when player is pitching)
-    if (state.pitchMeter.active) {
-      this.drawPitchMeter(ctx, state.pitchMeter);
-    }
-
-    // 9. Action hint bar at bottom-left when waiting for pitch/swing
-    this.drawQuickPrompt(ctx, state);
-
-    // 10. Particles & Hit Flash
+    // 8. Particles & Hit Flash
     state.particles?.render(ctx);
 
     if (state.hitFlash && state.hitFlash > 0.05) {
@@ -128,7 +135,7 @@ export class AtBatRenderer {
       ctx.fillRect(0, 0, AT_BAT_W, AT_BAT_H);
     }
 
-    // 11. Timing Feedback Badge & Callout Banner
+    // 9. Timing Feedback & Callout Banner
     if (state.batterAnim.timingFeedback && state.batterAnim.swinging) {
       this.drawTimingBadge(ctx, state.batterAnim.timingFeedback);
     }
@@ -175,35 +182,27 @@ export class AtBatRenderer {
     const bob = p.phase === 'IDLE' ? Math.round(Math.sin(state.time * 3) * 1) : 0;
     this.drawShadow(ctx, 480, 384, 22, 6);
     drawImgAnchored(ctx, this.assets.pitcher[frame], 480, 386 + bob, 1.0, false);
-
-    // Subtle team accent indicator dot under pitcher
-    ctx.fillStyle = state.fieldingTeam.accent;
-    ctx.fillRect(466, 388, 28, 3);
   }
 
   private drawBatter(ctx: CanvasRenderingContext2D, state: AtBatRenderState): void {
     const isLefty = state.batter.bats === 'L';
-    const x = isLefty ? 560 : 400;
+    const x = isLefty ? 574 : 386;
     const y = 516;
 
     let frame = 0;
     const b = state.batterAnim;
     if (b.swinging) {
-      if (b.swingProgress < 0.22) frame = 1;
+      if (b.swingProgress < 0.2) frame = 1;
       else if (b.swingProgress < 0.62) frame = 2;
       else frame = 3;
-    } else if (b.buntActive) {
+    } else if (state.swingMode === 'BUNT' || b.buntActive) {
       frame = 1;
     } else if (Math.sin(state.time * 4.5) > 0.72) {
       frame = 1;
     }
 
     this.drawShadow(ctx, x, y - 4, 34, 9);
-    drawImgAnchored(ctx, this.assets.batter[frame], x, y, 1.08, isLefty);
-
-    // Team accent underline beneath batter
-    ctx.fillStyle = state.battingTeam.accent;
-    ctx.fillRect(x - 20, y + 2, 40, 3);
+    drawImgAnchored(ctx, this.assets.batter[frame], x, y, 1.1, isLefty);
   }
 
   private drawStrikeZoneAndReticle(
@@ -212,19 +211,16 @@ export class AtBatRenderer {
   ): void {
     const { x, y, w, h } = STRIKE_ZONE_RECT;
 
-    // Subtle dark backing inside zone for crisp contrast
-    ctx.fillStyle = 'rgba(10, 16, 30, 0.24)';
+    // Baseball 9 clean translucent white strike zone box
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.fillRect(x, y, w, h);
 
-    // Clean 3x3 dotted strike zone border
-    ctx.strokeStyle = 'rgba(244, 244, 236, 0.72)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
     ctx.lineWidth = 2;
-    ctx.setLineDash([5, 4]);
     ctx.strokeRect(x, y, w, h);
-    ctx.setLineDash([]);
 
-    // Inner 3x3 faint grid
-    ctx.strokeStyle = 'rgba(244, 244, 236, 0.22)';
+    // Subtle 3x3 inner grid
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x + w / 3, y);
@@ -237,39 +233,82 @@ export class AtBatRenderer {
     ctx.lineTo(x + w, y + (2 * h) / 3);
     ctx.stroke();
 
-    // Aiming reticle / PCI
     const aimPt = zoneToScreen(state.aimX, state.aimZ);
+
     if (state.playerIsBatting) {
-      // Translucent PCI oval for crisp batting aim
-      ctx.strokeStyle = '#F2C94C';
-      ctx.lineWidth = 2.5;
+      // BASEBALL 9 BATTING CURSOR:
+      // CONTACT = larger cyan-white precision ring; POWER = tighter glowing crimson/gold ring; BUNT = amber bar
+      const isPower = state.swingMode === 'POWER';
+      const isBunt = state.swingMode === 'BUNT';
+
+      if (isBunt) {
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.28)';
+        ctx.fillRect(aimPt.x - 28, aimPt.y - 8, 56, 16);
+        ctx.strokeStyle = '#FBBF24';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(aimPt.x - 28, aimPt.y - 8, 56, 16);
+      } else {
+        const rx = isPower ? 15 : 24;
+        const ry = isPower ? 15 : 22;
+        ctx.fillStyle = isPower
+          ? 'rgba(239, 68, 68, 0.22)'
+          : 'rgba(56, 189, 248, 0.20)';
+        ctx.beginPath();
+        ctx.ellipse(aimPt.x, aimPt.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = isPower ? '#EF4444' : '#38BDF8';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Inner sweet-spot dot
+        ctx.fillStyle = isPower ? '#FDE047' : '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(aimPt.x, aimPt.y, isPower ? 3.5 : 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // BASEBALL 9 PITCHING CONTROL CIRCLE:
+      // Outer control spread circle widens when pitcher stamina drops!
+      const staminaPenalty = state.pitcherAnim.stamina < 35 ? 10 : 0;
+      const spreadR = 18 + staminaPenalty;
+
+      // Dotted break trajectory curve from target
+      const brk = PITCH_BREAK_OFFSETS[state.selectedPitch];
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
       ctx.beginPath();
-      ctx.ellipse(aimPt.x, aimPt.y, 18, 12, 0, 0, Math.PI * 2);
+      ctx.moveTo(aimPt.x - brk.dx * 0.4, aimPt.y - brk.dy * 0.4);
+      ctx.quadraticCurveTo(aimPt.x, aimPt.y, aimPt.x + brk.dx, aimPt.y + brk.dy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Outer control ring
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+      ctx.beginPath();
+      ctx.arc(aimPt.x, aimPt.y, spreadR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 2;
       ctx.stroke();
 
-      ctx.fillStyle = 'rgba(242, 201, 76, 0.22)';
+      // Inner bullseye
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(aimPt.x, aimPt.y, 4, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(aimPt.x - 2, aimPt.y - 2, 4, 4);
-    } else {
-      // Pitch target reticle + break arrow preview
-      ctx.strokeStyle = '#56CCF2';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(aimPt.x, aimPt.y, 11, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = '#56CCF2';
-      ctx.fillRect(aimPt.x - 2, aimPt.y - 2, 4, 4);
-
-      const brk = PITCH_BREAK_OFFSETS[state.selectedPitch];
-      ctx.strokeStyle = '#F2C94C';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(aimPt.x, aimPt.y);
-      ctx.lineTo(aimPt.x + brk.dx, aimPt.y + brk.dy);
-      ctx.stroke();
+      // BASEBALL 9 SHRINKING ACCURACY RING when holding PITCH!
+      if (state.pitchMeter.active) {
+        const ringR = Math.max(4, Math.round((1 - state.pitchMeter.powerValue) * 44 + 4));
+        const inPerfect = ringR <= 13 && ringR >= 5;
+        ctx.strokeStyle = inPerfect ? '#4ADE80' : '#FACC15';
+        ctx.lineWidth = inPerfect ? 3.5 : 2.5;
+        ctx.beginPath();
+        ctx.arc(aimPt.x, aimPt.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
   }
 
@@ -277,7 +316,6 @@ export class AtBatRenderer {
     const b = state.ball;
     const t = Math.max(0, Math.min(1.12, b.pitchProgress));
 
-    // Map 3D ball pos into At-Bat perspective between mound (480, 322) and plate strike zone
     const startX = 480;
     const startY = 324;
     const zoneHeight = WORLD.STRIKE_ZONE_TOP - WORLD.STRIKE_ZONE_BOTTOM;
@@ -292,110 +330,49 @@ export class AtBatRenderer {
     const sx = Math.round(startX + (plateX - startX) * t);
     const sy = Math.round(startY + (plateY - startY) * t);
 
-    // Shrinking Timing Ring at plate destination so player can time swings accurately!
-    if (state.playerIsBatting && t > 0.12 && t < 1.06) {
+    // BASEBALL 9 PITCH PREDICTOR CIRCLE ("Batting Eye"):
+    // Shows where the pitch is heading so you can drag your cursor onto it & time your tap!
+    if (state.playerIsBatting && t > 0.08 && t < 1.06) {
       const targetPt = zoneToScreen(b.targetZoneX, b.targetZoneZ);
-      const ringRadius = Math.max(6, Math.round((1 - Math.min(1, t)) * 34 + 6));
-      const inSweetSpot = t >= 0.8 && t <= 1.02;
-      ctx.strokeStyle = inSweetSpot ? '#4ADE80' : 'rgba(255, 255, 255, 0.72)';
-      ctx.lineWidth = inSweetSpot ? 3 : 2;
+      // Static destination circle
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(targetPt.x, targetPt.y, 10, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Shrinking timing ring converging onto the 10px circle
+      const ringRadius = Math.max(8, Math.round((1 - Math.min(1, t)) * 38 + 8));
+      const inSweetSpot = t >= 0.78 && t <= 1.04;
+      ctx.strokeStyle = inSweetSpot ? '#4ADE80' : 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = inSweetSpot ? 3.5 : 2;
       ctx.beginPath();
       ctx.arc(targetPt.x, targetPt.y, ringRadius, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Ground shadow directly beneath ball
-    const groundY = Math.round(384 + (486 - 384) * t);
+    // Ground shadow
+    const groundY = Math.round(384 + (488 - 384) * t);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.beginPath();
     ctx.ellipse(sx, groundY, Math.round(3 + t * 5), Math.round(1.5 + t * 2), 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Crisp baseball with red stitching
-    const r = Math.max(3, Math.round(3.5 + t * 6.5));
+    // Crisp baseball with red seams
+    const r = Math.max(3.5, Math.round(3.5 + t * 7));
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.strokeStyle = '#1A1A24';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
     if (r >= 6) {
-      ctx.fillStyle = '#D61F1F';
+      ctx.fillStyle = '#DC2626';
       ctx.fillRect(sx - 2, sy - 2, 2, 2);
       ctx.fillRect(sx + 1, sy, 2, 2);
     }
-  }
-
-  private drawPitchMeter(ctx: CanvasRenderingContext2D, meter: PitchMeterState): void {
-    const mx = 556;
-    const my = 276;
-    const mw = 22;
-    const mh = 112;
-
-    // Backing panel
-    ctx.fillStyle = 'rgba(11, 16, 32, 0.9)';
-    ctx.fillRect(mx - 6, my - 22, mw + 12, mh + 34);
-    ctx.strokeStyle = '#F2C94C';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(mx - 6, my - 22, mw + 12, mh + 34);
-
-    // Label
-    ctx.font = 'bold 9px "Press Start 2P", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = meter.stage === 'POWER' ? '#F2C94C' : '#4ADE80';
-    ctx.fillText(meter.stage === 'POWER' ? 'PWR' : 'ACC', mx + mw / 2, my - 8);
-
-    // Bar background
-    ctx.fillStyle = '#1E293B';
-    ctx.fillRect(mx, my, mw, mh);
-
-    if (meter.stage === 'POWER') {
-      // Red overcharge top + gold power bar
-      ctx.fillStyle = '#DC2626';
-      ctx.fillRect(mx, my, mw, 18);
-      const fillH = Math.round(meter.powerValue * mh);
-      ctx.fillStyle = meter.powerValue > 0.85 ? '#F97316' : '#F2C94C';
-      ctx.fillRect(mx, my + mh - fillH, mw, fillH);
-    } else {
-      // Green sweet spot in middle
-      const sweetY = my + mh / 2 - 14;
-      ctx.fillStyle = '#22C55E';
-      ctx.fillRect(mx, sweetY, mw, 28);
-      const cursorY = Math.round(my + ((meter.accuracyValue + 1) / 2) * mh);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(mx - 4, cursorY - 3, mw + 8, 6);
-    }
-  }
-
-  private drawQuickPrompt(ctx: CanvasRenderingContext2D, state: AtBatRenderState): void {
-    if (state.callout) return;
-    let msg = '';
-    if (state.playerIsBatting) {
-      msg = 'AIM PCI + TAP SPACE / SWING WHEN RING CLOSES';
-    } else if (state.pitchMeter.active) {
-      msg =
-        state.pitchMeter.stage === 'POWER'
-          ? 'TAP SPACE / PITCH TO LOCK POWER!'
-          : 'TAP SPACE / PITCH IN THE GREEN ZONE!';
-    } else {
-      msg = 'PICK PITCH (1-4), AIM & TAP SPACE / PITCH';
-    }
-
-    ctx.save();
-    ctx.font = 'bold 10px "Press Start 2P", monospace';
-    const textW = ctx.measureText(msg).width;
-    const bw = textW + 24;
-    const bx = Math.round((AT_BAT_W - bw) / 2);
-    const by = 14;
-    ctx.fillStyle = 'rgba(11, 16, 32, 0.72)';
-    ctx.fillRect(bx, by, bw, 22);
-    ctx.fillStyle = '#F4F4EC';
-    ctx.textAlign = 'center';
-    ctx.fillText(msg, AT_BAT_W / 2, by + 15);
-    ctx.restore();
   }
 
   private drawTimingBadge(ctx: CanvasRenderingContext2D, text: string): void {
@@ -407,20 +384,20 @@ export class AtBatRenderer {
         ? '#4ADE80'
         : text === 'MISS'
           ? '#F87171'
-          : '#F2C94C';
+          : '#FACC15';
     ctx.fillStyle = 'rgba(11, 16, 32, 0.85)';
-    ctx.fillRect(410, 336, 140, 24);
+    ctx.fillRect(408, 316, 144, 24);
     ctx.fillStyle = color;
-    ctx.fillText(text, 480, 353);
+    ctx.fillText(text, 480, 333);
     ctx.restore();
   }
 
   private drawCallout(ctx: CanvasRenderingContext2D, callout: CalloutBanner): void {
     ctx.save();
     const progress = 1 - callout.timer / Math.max(0.01, callout.maxTimer);
-    const scale = progress < 0.12 ? 1.25 - (progress / 0.12) * 0.25 : 1;
+    const scale = progress < 0.12 ? 1.22 - (progress / 0.12) * 0.22 : 1;
 
-    ctx.translate(AT_BAT_W / 2, 232);
+    ctx.translate(AT_BAT_W / 2, 224);
     ctx.scale(scale, scale);
     ctx.textAlign = 'center';
 
@@ -432,7 +409,7 @@ export class AtBatRenderer {
     ctx.fillText(callout.text, 0, 0);
 
     if (callout.subtext) {
-      ctx.font = 'bold 13px "Press Start 2P", monospace';
+      ctx.font = 'bold 12px "Press Start 2P", monospace';
       ctx.lineWidth = 4;
       ctx.strokeText(callout.subtext, 0, 26);
       ctx.fillStyle = '#FFFFFF';

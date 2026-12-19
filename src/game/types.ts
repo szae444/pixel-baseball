@@ -12,6 +12,7 @@ export type GamePhase =
 
 export type PitchType = '4F' | 'CB' | 'SL' | 'CH';
 export type SwingType = 'NORMAL' | 'POWER' | 'BUNT';
+export type SwingMode = 'CONTACT' | 'POWER' | 'BUNT';
 export type BaseIndex = 0 | 1 | 2 | 3; // 0=Home, 1=1B, 2=2B, 3=3B
 export type FieldPosition =
   | 'P'
@@ -197,6 +198,7 @@ export interface HudSnapshot {
   currentBatter: PlayerStats;
   pitcherStamina: number;
   selectedPitch: PitchType;
+  swingMode: SwingMode;
   lastPitchText: string;
   callout: CalloutBanner | null;
   muted: boolean;
