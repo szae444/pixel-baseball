@@ -69,8 +69,11 @@ export function App() {
     });
     controllerRef.current = ctrl;
     ctrl.start();
-    if (new URLSearchParams(window.location.search).get('autostart') === '1') {
+    const autostart = new URLSearchParams(window.location.search).get('autostart');
+    if (autostart === '1') {
       ctrl.startNewGame(DEFAULT_CONFIG);
+    } else if (autostart === 'field') {
+      ctrl.demoFieldSnapshot();
     }
     return () => {
       ctrl.destroy();

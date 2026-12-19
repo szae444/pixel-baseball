@@ -117,25 +117,25 @@ export class AtBatRenderer {
       ctx.fillRect(0, 0, AT_BAT_W, AT_BAT_H);
     }
 
-    // 2. Live numbers on centerfield stadium scoreboard
-    this.drawCenterfieldScoreboardOverlay(ctx, state);
-
-    // 2.5. All 7 Fielders (LF, CF, RF, 3B, SS, 2B, 1B) + Live Baserunners on the sunlit field!
+    // 2. All 7 Fielders (LF, CF, RF, 3B, SS, 2B, 1B) + Live Baserunners on the sunlit field
     this.drawFieldDefendersAndRunners(ctx, state);
 
-    // 3. Pitcher on clay mound
+    // 3. Pitcher feet planted directly on the clay pitching rubber (480, 370)
     this.drawPitcher(ctx, state);
 
     // 4. Baseball 9 Style Translucent Strike Zone, Batting Cursor, Pitching Circle & Last-Pitch Dot
     this.drawStrikeZoneAndReticle(ctx, state);
 
-    // 5. Catcher & Umpire behind home plate — cleanly separated from batter's boxes
-    this.drawShadow(ctx, 476, 526, 28, 7);
-    drawImgAnchored(ctx, this.assets.catcher, 476, 532, 0.86, false);
-    this.drawShadow(ctx, 534, 531, 24, 6);
-    drawImgAnchored(ctx, this.assets.umpire, 534, 538, 0.88, false);
+    // 5. Umpire (in the MLB "slot" opposite batter) -> Catcher (behind plate) -> Batter (inside chalk box)
+    const isLefty = state.batter.bats === 'L';
+    const umpX = isLefty ? 452 : 508;
+    this.drawShadow(ctx, umpX, 536, 20, 5);
+    drawImgAnchored(ctx, this.assets.umpire, umpX, 544, 0.80, false);
 
-    // 6. Batter cleanly inside batter's box (zero overlap with catcher/umpire)
+    this.drawShadow(ctx, 480, 534, 24, 6);
+    drawImgAnchored(ctx, this.assets.catcher, 480, 542, 0.78, false);
+
+    // 6. Batter feet planted squarely inside the white chalk batter's box!
     this.drawBatter(ctx, state);
 
     // 7. 3D Foreshortened Baseball + Pitch Predictor Ring
@@ -175,23 +175,6 @@ export class AtBatRenderer {
     ctx.fill();
   }
 
-  private drawCenterfieldScoreboardOverlay(
-    ctx: CanvasRenderingContext2D,
-    state: AtBatRenderState,
-  ): void {
-    ctx.save();
-    ctx.font = 'bold 12px "Russo One", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#0B1020';
-    ctx.fillStyle = '#FACC15';
-    ctx.strokeText(String(state.awayScore), 528, 166);
-    ctx.fillText(String(state.awayScore), 528, 166);
-    ctx.strokeText(String(state.homeScore), 528, 179);
-    ctx.fillText(String(state.homeScore), 528, 179);
-    ctx.restore();
-  }
-
   private drawFieldDefendersAndRunners(
     ctx: CanvasRenderingContext2D,
     state: AtBatRenderState,
@@ -199,30 +182,30 @@ export class AtBatRenderer {
     const defFrames = getTeamFielderFrames(this.assets, state.fieldingTeam.id);
     const runFrames = getTeamFielderFrames(this.assets, state.battingTeam.id);
 
-    // Exact perspective placements matching daytime stadium-atbat.png (960x540):
-    // Outfielders (back row, smaller) -> Infielders (middle row, medium)
+    // Pixel-verified MLB defensive alignment on daytime stadium-atbat.png (960x540):
+    // Outfield wall base = y:264; 2B bag = (480,318); 3B bag = (214,366); 1B bag = (746,366)
     const defenders: Array<{ x: number; y: number; scale: number; flip: boolean; phase: number }> = [
-      { x: 245, y: 292, scale: 0.68, flip: false, phase: 0.2 }, // LF
-      { x: 480, y: 280, scale: 0.64, flip: false, phase: 1.4 }, // CF
-      { x: 715, y: 292, scale: 0.68, flip: true, phase: 2.6 },  // RF
-      { x: 374, y: 332, scale: 0.88, flip: false, phase: 0.8 }, // SS
-      { x: 586, y: 332, scale: 0.88, flip: true, phase: 2.0 },  // 2B
-      { x: 222, y: 368, scale: 1.02, flip: false, phase: 1.1 }, // 3B
-      { x: 738, y: 368, scale: 1.02, flip: true, phase: 2.9 },  // 1B
+      { x: 248, y: 296, scale: 0.58, flip: false, phase: 0.2 }, // LF (mid-left grass)
+      { x: 480, y: 288, scale: 0.56, flip: false, phase: 1.4 }, // CF (mid-center grass)
+      { x: 712, y: 296, scale: 0.58, flip: true, phase: 2.6 },  // RF (mid-right grass)
+      { x: 368, y: 326, scale: 0.78, flip: false, phase: 0.8 }, // SS (left of 2B on dirt arc)
+      { x: 592, y: 326, scale: 0.78, flip: true, phase: 2.0 },  // 2B (right of 2B on dirt arc)
+      { x: 248, y: 354, scale: 0.90, flip: false, phase: 1.1 }, // 3B (off 3B bag toward SS)
+      { x: 712, y: 354, scale: 0.90, flip: true, phase: 2.9 },  // 1B (off 1B bag toward 2B)
     ];
 
     for (const d of defenders) {
       const bob = Math.round(Math.sin(state.time * 2.8 + d.phase) * 1);
-      this.drawShadow(ctx, d.x, d.y, Math.round(12 * d.scale), Math.round(4 * d.scale));
+      this.drawShadow(ctx, d.x, d.y, Math.round(11 * d.scale), Math.round(3.5 * d.scale));
       drawImgAnchored(ctx, defFrames[0], d.x, d.y + 1 + bob, d.scale, d.flip);
     }
 
-    // Active baserunners taking leads on 1B, 2B, 3B
+    // Active baserunners taking realistic leads off 1B (746,366), 2B (480,318), 3B (214,366)
     if (state.runners && state.runners.length > 0) {
       const runnerSpots: Record<number, { x: number; y: number; scale: number; flip: boolean }> = {
-        1: { x: 702, y: 360, scale: 1.0, flip: true },
-        2: { x: 454, y: 325, scale: 0.86, flip: true },
-        3: { x: 256, y: 360, scale: 1.0, flip: false },
+        1: { x: 724, y: 362, scale: 0.90, flip: true },
+        2: { x: 452, y: 318, scale: 0.78, flip: true },
+        3: { x: 226, y: 374, scale: 0.92, flip: false },
       };
       for (const r of state.runners) {
         if (r.out || r.scored) continue;
@@ -230,7 +213,7 @@ export class AtBatRenderer {
         if (!spot) continue;
         const leadShift = r.stealing ? (r.baseFrom === 1 ? -18 : r.baseFrom === 2 ? -14 : 18) : 0;
         const frame = r.stealing ? (Math.floor(state.time * 12) % 2 === 0 ? 1 : 2) : 0;
-        this.drawShadow(ctx, spot.x + leadShift, spot.y, Math.round(12 * spot.scale), Math.round(4 * spot.scale));
+        this.drawShadow(ctx, spot.x + leadShift, spot.y, Math.round(11 * spot.scale), Math.round(3.5 * spot.scale));
         drawImgAnchored(ctx, runFrames[frame], spot.x + leadShift, spot.y + 1, spot.scale, spot.flip);
       }
     }
@@ -244,14 +227,16 @@ export class AtBatRenderer {
     else if (p.phase === 'FOLLOW') frame = 3;
 
     const bob = p.phase === 'IDLE' ? Math.round(Math.sin(state.time * 3) * 1) : 0;
-    this.drawShadow(ctx, 480, 376, 20, 5.5);
-    drawImgAnchored(ctx, this.assets.pitcher[frame], 480, 378 + bob, 0.95, false);
+    this.drawShadow(ctx, 480, 370, 20, 5);
+    drawImgAnchored(ctx, this.assets.pitcher[frame], 480, 372 + bob, 0.90, false);
   }
 
   private drawBatter(ctx: CanvasRenderingContext2D, state: AtBatRenderState): void {
     const isLefty = state.batter.bats === 'L';
-    const x = isLefty ? 620 : 340;
-    const y = 518;
+    // Feet planted squarely inside the white chalk batter's boxes:
+    // Left box (RHB): x=398..454 -> 422; Right box (LHB): x=506..562 -> 538; y=510
+    const x = isLefty ? 538 : 422;
+    const y = 510;
 
     let frame = 0;
     const b = state.batterAnim;
@@ -265,8 +250,8 @@ export class AtBatRenderer {
       frame = 1;
     }
 
-    this.drawShadow(ctx, x, y - 4, 30, 8);
-    drawImgAnchored(ctx, this.assets.batter[frame], x, y, 1.04, isLefty);
+    this.drawShadow(ctx, x, y - 2, 26, 6.5);
+    drawImgAnchored(ctx, this.assets.batter[frame], x, y, 0.94, isLefty);
   }
 
   private drawStrikeZoneAndReticle(

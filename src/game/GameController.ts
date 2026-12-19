@@ -297,6 +297,44 @@ export class GameController {
     document.removeEventListener('visibilitychange', this.visibilityHandler);
   }
 
+  public demoFieldSnapshot(): void {
+    this.startNewGame(this.config);
+    this.ball = createIdleBall();
+    this.ball.pos = { x: 45, y: 210, z: 32 };
+    this.ball.active = true;
+    this.prediction = {
+      landX: 85,
+      landY: 255,
+      timeToLand: 1.4,
+      apexZ: 48,
+      isHomeRun: false,
+      isFoul: false,
+      samples: [],
+    };
+    this.runners = [
+      {
+        id: 'demo-r1',
+        name: 'K. VERA',
+        baseFrom: 1,
+        baseTo: 2,
+        progress: 0.35,
+        pos: { x: 41.3, y: 85.9 },
+        speedFtS: 26,
+        isForced: false,
+        advancing: true,
+        retreating: false,
+        needsTagUp: false,
+        out: false,
+        scored: false,
+        stealing: false,
+        runCycle: 2,
+      },
+    ];
+    this.phase = 'BALL_IN_PLAY';
+    this.callout = null;
+    this.emitHud();
+  }
+
   private handleCanvasPointerDown = (e: PointerEvent): void => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (this.canvasPointerId !== null) return;

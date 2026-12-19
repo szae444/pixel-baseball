@@ -16,14 +16,14 @@ import type { SeededRNG } from '../rng';
 
 const DEFAULT_POSITIONS: Record<FieldPosition, { x: number; y: number }> = {
   P: { x: 0, y: WORLD.MOUND_Y },
-  C: { x: 0, y: -5 },
-  '1B': { x: 64, y: 78 },
-  '2B': { x: 38, y: 122 },
-  '3B': { x: -64, y: 78 },
-  SS: { x: -38, y: 122 },
-  LF: { x: -155, y: 245 },
-  CF: { x: 0, y: 295 },
-  RF: { x: 155, y: 245 },
+  C: { x: 0, y: -6 },
+  '1B': { x: 56, y: 84 },
+  '2B': { x: 34, y: 126 },
+  '3B': { x: -56, y: 84 },
+  SS: { x: -34, y: 126 },
+  LF: { x: -140, y: 235 },
+  CF: { x: 0, y: 275 },
+  RF: { x: 140, y: 235 },
 };
 
 const FIELD_ORDER: FieldPosition[] = ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];

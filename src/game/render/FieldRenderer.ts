@@ -41,22 +41,24 @@ export interface ScreenPoint {
 }
 
 /**
- * Calibrated directly to the generated 960x540 `stadium-field.png` diamond:
- * Home Plate = (480, 468), 1B = (676, 326), 2B = (480, 246), 3B = (284, 326), CF Wall = (480, 86).
+ * Exact projective homography solved from measured pixel landmarks of daytime `stadium-field.png` (960x540):
+ * Home (0,0) -> (480, 460) | 1B (63.64,63.64) -> (706, 326) | 2B (0,127.28) -> (480, 266)
+ * 3B (-63.64,63.64) -> (254, 326) | CF Wall (0,400) -> (480, 180.7)
  */
+const HOMO_A = 5.741184;
+const HOMO_B = 1.053327;
+const HOMO_C = 0.00969;
+
 export function worldToScreen(
   wx: number,
   wy: number,
   _camX = 0,
   _camY = 0,
 ): ScreenPoint {
-  const tY = Math.max(-0.1, Math.min(1.15, wy / 400));
-  // Perspective horizontal narrowing toward outfield wall
-  const scaleX = 3.08 * (1 - tY * 0.62);
-  // Perspective vertical foreshortening
-  const sy = Math.round(468 - wy * (1.78 - tY * 0.82));
-  const sx = Math.round(480 + wx * scaleX);
-  const scale = Math.max(0.65, 1.15 - tY * 0.48);
+  const denom = Math.max(0.4, 1 + HOMO_C * wy);
+  const sx = Math.round(480 + (HOMO_A * wx) / denom);
+  const sy = Math.round((460 + HOMO_B * wy) / denom);
+  const scale = Math.max(0.52, Math.min(1.18, 1.15 / Math.sqrt(denom)));
   return { sx, sy, scale };
 }
 
