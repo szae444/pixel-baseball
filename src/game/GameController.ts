@@ -41,7 +41,14 @@ import {
   createBaseballAssets,
   type BaseballAssets,
 } from './sprites/AssetLoader';
-import { AT_BAT_H, AT_BAT_W, AtBatRenderer, zoneToScreen } from './render/AtBatRenderer';
+import {
+  AT_BAT_H,
+  AT_BAT_W,
+  AtBatRenderer,
+  STRIKE_ZONE_RECT,
+  zoneToScreen,
+  type LastPitchLocation,
+} from './render/AtBatRenderer';
 import { FieldRenderer, worldToScreen } from './render/FieldRenderer';
 import { ParticleSystem } from './render/ParticleSystem';
 import { SoundEngine } from './audio/SoundEngine';
@@ -144,11 +151,19 @@ export class GameController {
   private selectedPitch: PitchType = '4F';
   private swingMode: 'CONTACT' | 'POWER' | 'BUNT' = 'CONTACT';
   private lastPitchText = '';
+  private lastPitchLoc: LastPitchLocation | null = null;
+  private lastHitExitMph = 0;
+  private lastHitProjectedFt = 0;
   private stealArmed = false;
   private selectedRunnerBase: BaseIndex | null = null;
   private powerSwingHeld = false;
   private powerCharge = 0;
   private powerPitchArmed = false;
+
+  // Direct canvas pointer drag aiming
+  private canvasPointerId: number | null = null;
+  private canvasDragOrigin = { x: 0, y: 0 };
+  private canvasLastPointer = { x: 0, y: 0 };
 
   private pitchMeter: PitchMeterState = {
     active: false,
@@ -257,7 +272,12 @@ export class GameController {
   }
 
   public start(): void {
-    this.input.attach(window, this.canvas);
+    this.input.attach(window);
+    this.canvas.style.touchAction = 'none';
+    this.canvas.addEventListener('pointerdown', this.handleCanvasPointerDown);
+    this.canvas.addEventListener('pointermove', this.handleCanvasPointerMove);
+    this.canvas.addEventListener('pointerup', this.handleCanvasPointerUp);
+    this.canvas.addEventListener('pointercancel', this.handleCanvasPointerUp);
     document.addEventListener('visibilitychange', this.visibilityHandler);
     this.lastTime = performance.now();
     this.emitHud();
@@ -269,9 +289,79 @@ export class GameController {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.canvas.removeEventListener('pointerdown', this.handleCanvasPointerDown);
+    this.canvas.removeEventListener('pointermove', this.handleCanvasPointerMove);
+    this.canvas.removeEventListener('pointerup', this.handleCanvasPointerUp);
+    this.canvas.removeEventListener('pointercancel', this.handleCanvasPointerUp);
     this.input.detach();
     document.removeEventListener('visibilitychange', this.visibilityHandler);
   }
+
+  private handleCanvasPointerDown = (e: PointerEvent): void => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (this.canvasPointerId !== null) return;
+    if (this.phase === 'TITLE' || this.phase === 'GAME_OVER') return;
+
+    this.canvasPointerId = e.pointerId;
+    this.canvasDragOrigin.x = e.clientX;
+    this.canvasDragOrigin.y = e.clientY;
+    this.canvasLastPointer.x = e.clientX;
+    this.canvasLastPointer.y = e.clientY;
+    this.sound.unlock();
+
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic pointer capture failures
+    }
+  };
+
+  private handleCanvasPointerMove = (e: PointerEvent): void => {
+    if (e.pointerId !== this.canvasPointerId) return;
+
+    const isAtBatPhase =
+      this.phase === 'PRE_PITCH' ||
+      this.phase === 'PITCH_METER' ||
+      this.phase === 'PITCH_WINDUP' ||
+      this.phase === 'PITCH_FLIGHT';
+
+    if (isAtBatPhase) {
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const dxCanvas = ((e.clientX - this.canvasLastPointer.x) / rect.width) * AT_BAT_W;
+        const dyCanvas = ((e.clientY - this.canvasLastPointer.y) / rect.height) * AT_BAT_H;
+        const dxZone = (dxCanvas / (STRIKE_ZONE_RECT.w / 2)) * 1.15;
+        const dyZone = (dyCanvas / STRIKE_ZONE_RECT.h) * 1.15;
+        this.adjustAimByDelta(dxZone, dyZone);
+      }
+    } else if (this.phase === 'BALL_IN_PLAY' && !this.playerIsBatting && !this.autoFielding) {
+      const rawX = e.clientX - this.canvasDragOrigin.x;
+      const rawY = e.clientY - this.canvasDragOrigin.y;
+      const dist = Math.hypot(rawX, rawY);
+      if (dist < 6) {
+        this.input.setTouchAxis(0, 0);
+      } else {
+        const clamped = Math.min(dist, 48) / 48;
+        this.input.setTouchAxis((rawX / dist) * clamped, (rawY / dist) * clamped);
+      }
+    }
+
+    this.canvasLastPointer.x = e.clientX;
+    this.canvasLastPointer.y = e.clientY;
+  };
+
+  private handleCanvasPointerUp = (e: PointerEvent): void => {
+    if (e.pointerId !== this.canvasPointerId) return;
+    this.canvasPointerId = null;
+    if (this.phase === 'BALL_IN_PLAY' && !this.playerIsBatting && !this.autoFielding) {
+      this.input.setTouchAxis(0, 0);
+    }
+    try {
+      this.canvas.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore if already released
+    }
+  };
 
   public startNewGame(config: GameConfig): void {
     this.config = { ...config };
@@ -317,6 +407,7 @@ export class GameController {
   public returnToTitle(): void {
     this.phase = 'TITLE';
     this.callout = null;
+    this.lastPitchLoc = null;
     this.particles.clear();
     this.emitHud();
   }
@@ -385,6 +476,7 @@ export class GameController {
     this.outs = 0;
     this.balls = 0;
     this.strikes = 0;
+    this.lastPitchLoc = null;
     this.runners = [];
     this.fielders = createDefaultFielders(this.fieldingTeam);
     this.controlledFielderId = 'SS';
@@ -507,6 +599,12 @@ export class GameController {
     }
     if (this.hitFlash > 0) {
       this.hitFlash = Math.max(0, this.hitFlash - dt * 6);
+    }
+    if (this.lastPitchLoc) {
+      this.lastPitchLoc.timer -= dt;
+      if (this.lastPitchLoc.timer <= 0) {
+        this.lastPitchLoc = null;
+      }
     }
     if (this.callout) {
       this.callout.timer -= dt;
@@ -767,13 +865,17 @@ export class GameController {
       this.updateAimFromInput(dt);
 
       // Gentle arcade PCI magnet toward pitch so casual players enjoy crisp contact
-      if (this.config.difficulty === 'ARCADE' && !this.batterAnim.swinging) {
+      if (
+        this.config.difficulty === 'ARCADE' &&
+        !this.batterAnim.swinging &&
+        this.ball.pitchProgress > 0.25
+      ) {
         const zNorm =
           (this.ball.pos.z - WORLD.STRIKE_ZONE_BOTTOM) /
           (WORLD.STRIKE_ZONE_TOP - WORLD.STRIKE_ZONE_BOTTOM);
         const xNorm = this.ball.pos.x / WORLD.STRIKE_ZONE_HALF_W;
-        this.aimX += (xNorm - this.aimX) * dt * 1.4;
-        this.aimZ += (zNorm - this.aimZ) * dt * 1.4;
+        this.aimX += (xNorm - this.aimX) * dt * 1.9;
+        this.aimZ += (zNorm - this.aimZ) * dt * 1.9;
       }
 
       this.batterAnim.buntActive = this.input.isHeld('BUNT_HOLD');
@@ -849,13 +951,25 @@ export class GameController {
         const distToPlate = this.ball.pos.y;
         const speedY = Math.max(40, Math.abs(this.ball.vel.y));
         // Negative timingDelta = swung early (ball still in front of plate)
-        const timingDeltaSec = -distToPlate / speedY;
+        let timingDeltaSec = -distToPlate / speedY;
+        let evalAimX = this.aimX;
+        let evalAimZ = this.aimZ;
+        if (this.playerIsBatting && this.config.difficulty === 'ARCADE') {
+          // Slightly widen timing window & contact forgiveness in ARCADE mode for punchy Baseball 9 feel
+          timingDeltaSec *= 0.82;
+          const ballZoneX = this.ball.pos.x / WORLD.STRIKE_ZONE_HALF_W;
+          const ballZoneZ =
+            (this.ball.pos.z - WORLD.STRIKE_ZONE_BOTTOM) /
+            (WORLD.STRIKE_ZONE_TOP - WORLD.STRIKE_ZONE_BOTTOM);
+          evalAimX = this.aimX + (ballZoneX - this.aimX) * 0.22;
+          evalAimZ = this.aimZ + (ballZoneZ - this.aimZ) * 0.22;
+        }
         const evalResult = evaluateSwing(
           this.ball,
           this.currentBatter,
           this.batterAnim.swingType,
-          this.aimX,
-          this.aimZ,
+          evalAimX,
+          evalAimZ,
           timingDeltaSec,
           this.config.difficulty,
           this.rng,
@@ -892,6 +1006,19 @@ export class GameController {
     launchDeg: number;
     sprayDeg: number;
   }): void {
+    // Record pitch contact location dot for 2.2s
+    const contactZoneX = this.ball.pos.x / WORLD.STRIKE_ZONE_HALF_W;
+    const contactZoneZ =
+      (this.ball.pos.z - WORLD.STRIKE_ZONE_BOTTOM) /
+      (WORLD.STRIKE_ZONE_TOP - WORLD.STRIKE_ZONE_BOTTOM);
+    this.lastPitchLoc = {
+      zoneX: contactZoneX,
+      zoneZ: contactZoneZ,
+      isStrike: true,
+      timer: 2.2,
+      maxTimer: 2.2,
+    };
+
     applyBattedBall(
       this.ball,
       evalResult.exitMph,
@@ -899,6 +1026,14 @@ export class GameController {
       evalResult.sprayDeg,
     );
     this.prediction = predictLanding(this.ball);
+
+    const exitMph = Math.round(evalResult.exitMph);
+    const launchDeg = Math.round(evalResult.launchDeg);
+    const projectedFt = this.prediction
+      ? Math.round(Math.hypot(this.prediction.landX, this.prediction.landY))
+      : 0;
+    this.lastHitExitMph = exitMph;
+    this.lastHitProjectedFt = projectedFt;
 
     // Sound & visual juice
     const sparkPos = zoneToScreen(this.aimX, this.aimZ);
@@ -910,6 +1045,23 @@ export class GameController {
     if (isBarrel) {
       this.hitFlash = 0.85;
       this.triggerShake(3, 0.16);
+    }
+
+    // Crisp Statcast-style callout on every fair hit
+    if (evalResult.quality !== 'FOUL' && !this.prediction?.isFoul) {
+      if (evalResult.quality === 'BUNT') {
+        this.showCallout('BUNT!', `${exitMph} MPH · ${projectedFt} FT`, '#FACC15', 1.35);
+      } else if (this.prediction?.isHomeRun) {
+        this.showCallout('CRUSHED!', `${exitMph} MPH · ${projectedFt} FT`, '#FACC15', 1.85);
+      } else if (isBarrel || exitMph >= 95) {
+        const label =
+          launchDeg >= 24 ? 'DEEP FLY!' : launchDeg >= 8 ? 'LINE DRIVE!' : 'HARD GROUND!';
+        this.showCallout(label, `${exitMph} MPH · ${projectedFt} FT`, '#4ADE80', 1.65);
+      } else {
+        const label =
+          launchDeg >= 25 ? 'FLY BALL' : launchDeg >= 8 ? 'LINE DRIVE!' : 'GROUND BALL';
+        this.showCallout(label, `${exitMph} MPH · ${projectedFt} FT`, '#38BDF8', 1.45);
+      }
     }
 
     // Spawn batter as runner from Home -> 1B
@@ -975,6 +1127,16 @@ export class GameController {
       this.ball.pos.z >= WORLD.STRIKE_ZONE_BOTTOM - 0.1 &&
       this.ball.pos.z <= WORLD.STRIKE_ZONE_TOP + 0.1;
     const isStrike = this.batterAnim.swinging || (inZoneX && inZoneZ);
+
+    // Record last-pitch location dot for 2.2s
+    const zoneHeight = WORLD.STRIKE_ZONE_TOP - WORLD.STRIKE_ZONE_BOTTOM;
+    this.lastPitchLoc = {
+      zoneX: this.ball.pos.x / WORLD.STRIKE_ZONE_HALF_W,
+      zoneZ: (this.ball.pos.z - WORLD.STRIKE_ZONE_BOTTOM) / zoneHeight,
+      isStrike,
+      timer: 2.2,
+      maxTimer: 2.2,
+    };
 
     // Resolve any stealing runners cleanly
     for (const r of this.runners) {
@@ -1449,8 +1611,12 @@ export class GameController {
           : runnersScoring === 2
             ? '2-RUN HOME RUN!'
             : 'HOME RUN!';
-    const distFt = Math.round(Math.hypot(this.ball.pos.x, this.ball.pos.y));
-    this.showCallout(hrLabel, `${distFt} FT BOMB!`, '#F2B632', 2.4);
+    const distFt = Math.max(
+      Math.round(Math.hypot(this.ball.pos.x, this.ball.pos.y)),
+      this.lastHitProjectedFt,
+    );
+    const exitMph = this.lastHitExitMph || 104;
+    this.showCallout(hrLabel, `${exitMph} MPH · ${distFt} FT`, '#FACC15', 2.5);
     this.triggerShake(4.5, 0.32);
     this.pendingFireworks = 5;
     this.particles.spawnFireworks(AT_BAT_W, AT_BAT_H);
@@ -1721,7 +1887,9 @@ export class GameController {
         balls: this.balls,
         strikes: this.strikes,
         outs: this.outs,
+        runners: this.runners,
         callout: this.callout,
+        lastPitchLoc: this.lastPitchLoc,
         time: this.elapsedTime,
         screenShake: shake,
         hitFlash: this.hitFlash,

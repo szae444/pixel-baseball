@@ -21,6 +21,16 @@ export interface BroadcastHudProps {
   onToggleTouchControls?: () => void;
 }
 
+const TEAM_PORTRAITS: Record<string, string> = {
+  'metro-stars': './assets/portrait-0.png',
+  'crimson-sox': './assets/portrait-1.png',
+  'jade-dragons': './assets/portrait-2.png',
+};
+
+function getBatterPortrait(teamId: string): string {
+  return TEAM_PORTRAITS[teamId] ?? './assets/portrait-0.png';
+}
+
 function PipRow({
   label,
   count,
@@ -33,8 +43,8 @@ function PipRow({
   activeClass: string;
 }) {
   return (
-    <div className="flex items-center gap-1">
-      <span className="font-pixel text-[8px] sm:text-[9px] text-slate-400 w-3 text-center">
+    <div className="flex items-center gap-1.5">
+      <span className="font-sports text-[10px] sm:text-[11px] text-[#B8CCF0] w-3 text-center leading-none">
         {label}
       </span>
       <div className="flex items-center gap-1">
@@ -43,8 +53,10 @@ function PipRow({
           return (
             <span
               key={idx}
-              className={`w-2 h-2 sm:w-2.5 sm:h-2.5 border border-black/80 transition-colors ${
-                lit ? activeClass : 'bg-slate-800/90'
+              className={`w-2.5 h-2.5 rounded-full border transition-all ${
+                lit
+                  ? `${activeClass} border-white/80`
+                  : 'bg-[#09142B] border-[#263F73]'
               }`}
             />
           );
@@ -66,8 +78,10 @@ function StatBar({
   const pct = Math.max(8, Math.min(100, value));
   return (
     <div className="flex items-center gap-1">
-      <span className="font-pixel text-[7px] text-slate-400 w-6">{label}</span>
-      <div className="w-10 sm:w-12 h-1.5 bg-slate-900 border border-slate-700 overflow-hidden">
+      <span className="font-hud font-bold text-[10px] text-[#3B517E] w-6 leading-none">
+        {label}
+      </span>
+      <div className="w-11 sm:w-12 h-2 rounded-xs bg-[#D8E0EF] border border-[#0E224D]/40 overflow-hidden">
         <div className={`h-full ${color}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -87,10 +101,13 @@ export const BroadcastHud: React.FC<BroadcastHudProps> = ({
   const staminaPct = Math.max(0, Math.min(100, Math.round(hud.pitcherStamina)));
   const staminaColor =
     staminaPct > 55
-      ? 'bg-emerald-400'
+      ? 'bg-gradient-to-r from-[#10B981] to-[#34D399]'
       : staminaPct > 28
-        ? 'bg-amber-400'
-        : 'bg-rose-500';
+        ? 'bg-gradient-to-r from-[#F59E0B] to-[#FCD34D]'
+        : 'bg-gradient-to-r from-[#DC2626] to-[#FB7185]';
+
+  const battingTeam = hud.isTop ? hud.awayTeam : hud.homeTeam;
+  const batterPortrait = getBatterPortrait(battingTeam.id);
 
   const handleBaseClick = (base: BaseIndex, occupied: boolean) => {
     if (!occupied || !onSelectRunner) return;
@@ -98,93 +115,92 @@ export const BroadcastHud: React.FC<BroadcastHudProps> = ({
   };
 
   return (
-    <header className="pointer-events-none fixed top-0 left-0 right-0 z-30 px-2 pt-2 sm:px-3 sm:pt-3 flex flex-col gap-1.5">
+    <header className="pointer-events-none fixed top-0 left-0 right-0 z-30 px-2 pt-2 sm:px-3 sm:pt-2.5 flex flex-col gap-1.5">
       <div className="flex items-start justify-between gap-2 w-full max-w-6xl mx-auto">
-        {/* Left/Center: 16-bit Broadcast Scorebug */}
-        <div className="pointer-events-auto flex flex-wrap items-stretch gap-1.5 sm:gap-2">
-          {/* Scoreboard + Inning + Count + Bases */}
-          <div className="pixel-border bg-[#11182C]/95 backdrop-blur-xs flex items-stretch divide-x divide-slate-700/80">
-            {/* Teams & Runs */}
-            <div className="flex flex-col justify-center min-w-[92px] sm:min-w-[112px]">
+        {/* Top-Left + Top-Center-Left Broadcast Cluster */}
+        <div className="pointer-events-auto flex flex-wrap items-stretch gap-2">
+          {/* Top-Left Authentic Baseball 9 TV Broadcast Scorebug */}
+          <div className="sports-panel rounded-lg bg-[#FAF8F0] text-[#0D1E42] flex items-stretch overflow-hidden">
+            {/* Teams & Bold Russo One Scores */}
+            <div className="flex flex-col justify-center min-w-[104px] sm:min-w-[122px]">
               {/* Away */}
               <div
                 className={`flex items-center justify-between px-2 py-1 gap-2 ${
-                  hud.isTop ? 'bg-white/8' : ''
+                  hud.isTop ? 'bg-[#FFF5CC]' : 'bg-[#FAF8F0]'
                 }`}
               >
                 <div className="flex items-center gap-1.5">
                   <span
-                    className="w-1.5 h-3.5 shrink-0 border border-black/60"
+                    className="w-1.5 h-4 rounded-xs shrink-0 border border-[#0B1938]/50"
                     style={{ backgroundColor: hud.awayTeam.accent }}
                   />
-                  <span className="font-pixel text-[10px] sm:text-[11px] tracking-wider text-slate-100">
+                  <span className="font-sports text-xs sm:text-sm tracking-wide text-[#0D1E42] leading-none">
                     {hud.awayTeam.abbr}
                   </span>
                   {hud.isTop && (
-                    <span className="w-1.5 h-1.5 bg-amber-300 animate-pulse" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#E69D00] animate-pulse" />
                   )}
                 </div>
-                <span className="font-pixel text-[11px] sm:text-xs text-amber-300 tabular-nums">
+                <span className="font-sports text-sm sm:text-base text-[#0D1E42] tabular-nums leading-none min-w-[18px] text-right">
                   {hud.awayScore}
                 </span>
               </div>
 
               {/* Home */}
               <div
-                className={`flex items-center justify-between px-2 py-1 gap-2 border-t border-slate-800 ${
-                  !hud.isTop ? 'bg-white/8' : ''
+                className={`flex items-center justify-between px-2 py-1 gap-2 border-t border-[#CFD7E6] ${
+                  !hud.isTop ? 'bg-[#FFF5CC]' : 'bg-[#FAF8F0]'
                 }`}
               >
                 <div className="flex items-center gap-1.5">
                   <span
-                    className="w-1.5 h-3.5 shrink-0 border border-black/60"
+                    className="w-1.5 h-4 rounded-xs shrink-0 border border-[#0B1938]/50"
                     style={{ backgroundColor: hud.homeTeam.accent }}
                   />
-                  <span className="font-pixel text-[10px] sm:text-[11px] tracking-wider text-slate-100">
+                  <span className="font-sports text-xs sm:text-sm tracking-wide text-[#0D1E42] leading-none">
                     {hud.homeTeam.abbr}
                   </span>
                   {!hud.isTop && (
-                    <span className="w-1.5 h-1.5 bg-amber-300 animate-pulse" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#E69D00] animate-pulse" />
                   )}
                 </div>
-                <span className="font-pixel text-[11px] sm:text-xs text-amber-300 tabular-nums">
+                <span className="font-sports text-sm sm:text-base text-[#0D1E42] tabular-nums leading-none min-w-[18px] text-right">
                   {hud.homeScore}
                 </span>
               </div>
             </div>
 
-            {/* Inning + Base Diamond */}
-            <div className="flex items-center gap-2 px-2 py-1">
-              <div className="flex flex-col items-center justify-center min-w-[26px]">
-                <span
-                  className={`text-[10px] leading-none ${
-                    hud.isTop ? 'text-amber-300' : 'text-sky-300'
-                  }`}
-                >
+            {/* Deep Navy Inning + Interactive 3-Base Diamond */}
+            <div className="bg-gradient-to-b from-[#16367A] to-[#0D214D] text-white flex items-center gap-2 px-2.5 py-1 border-l-2 border-[#081533]">
+              <div className="flex flex-col items-center justify-center min-w-[24px]">
+                <span className="text-[11px] leading-none text-[#FFD447] drop-shadow-[0_1px_0_#071128]">
                   {hud.isTop ? '▲' : '▼'}
                 </span>
-                <span className="font-pixel text-xs sm:text-sm text-white leading-tight mt-0.5">
+                <span className="font-sports text-base sm:text-lg text-white leading-none mt-0.5 tabular-nums">
                   {hud.inning}
                 </span>
               </div>
 
-              {/* Interactive Mini 3-Base Diamond */}
+              {/* Interactive Crisp 3-Base Diamond */}
               <div
                 className="relative w-10 h-9 sm:w-11 sm:h-10 shrink-0"
                 title="Bases (tap runner to select)"
               >
+                {/* Subtle diamond baselines */}
+                <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 rotate-45 border border-white/25" />
+
                 {/* 2B (top) */}
                 <button
                   type="button"
                   onClick={() => handleBaseClick(2, hud.bases[1])}
                   aria-label="Second Base"
-                  className={`absolute left-1/2 top-0.5 -translate-x-1/2 w-3.5 h-3.5 rotate-45 border transition-transform ${
+                  className={`absolute left-1/2 top-0.5 -translate-x-1/2 w-3.5 h-3.5 rotate-45 border-[1.5px] transition-transform ${
                     hud.bases[1]
-                      ? 'bg-amber-400 border-amber-100 shadow-[0_0_8px_rgba(251,191,36,0.9)] cursor-pointer active:scale-90'
-                      : 'bg-slate-800 border-slate-600 cursor-default'
+                      ? 'bg-[#FFD447] border-white shadow-[0_0_9px_rgba(255,212,71,0.95)] cursor-pointer active:scale-90'
+                      : 'bg-[#1D3B7A] border-[#5D80C4] cursor-default'
                   } ${
                     hud.selectedRunnerBase === 2
-                      ? 'ring-2 ring-cyan-300 ring-offset-1 ring-offset-[#11182C]'
+                      ? 'ring-2 ring-cyan-300 ring-offset-1 ring-offset-[#0D214D]'
                       : ''
                   }`}
                 />
@@ -193,13 +209,13 @@ export const BroadcastHud: React.FC<BroadcastHudProps> = ({
                   type="button"
                   onClick={() => handleBaseClick(3, hud.bases[2])}
                   aria-label="Third Base"
-                  className={`absolute left-0.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rotate-45 border transition-transform ${
+                  className={`absolute left-0.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rotate-45 border-[1.5px] transition-transform ${
                     hud.bases[2]
-                      ? 'bg-amber-400 border-amber-100 shadow-[0_0_8px_rgba(251,191,36,0.9)] cursor-pointer active:scale-90'
-                      : 'bg-slate-800 border-slate-600 cursor-default'
+                      ? 'bg-[#FFD447] border-white shadow-[0_0_9px_rgba(255,212,71,0.95)] cursor-pointer active:scale-90'
+                      : 'bg-[#1D3B7A] border-[#5D80C4] cursor-default'
                   } ${
                     hud.selectedRunnerBase === 3
-                      ? 'ring-2 ring-cyan-300 ring-offset-1 ring-offset-[#11182C]'
+                      ? 'ring-2 ring-cyan-300 ring-offset-1 ring-offset-[#0D214D]'
                       : ''
                   }`}
                 />
@@ -208,87 +224,107 @@ export const BroadcastHud: React.FC<BroadcastHudProps> = ({
                   type="button"
                   onClick={() => handleBaseClick(1, hud.bases[0])}
                   aria-label="First Base"
-                  className={`absolute right-0.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rotate-45 border transition-transform ${
+                  className={`absolute right-0.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rotate-45 border-[1.5px] transition-transform ${
                     hud.bases[0]
-                      ? 'bg-amber-400 border-amber-100 shadow-[0_0_8px_rgba(251,191,36,0.9)] cursor-pointer active:scale-90'
-                      : 'bg-slate-800 border-slate-600 cursor-default'
+                      ? 'bg-[#FFD447] border-white shadow-[0_0_9px_rgba(255,212,71,0.95)] cursor-pointer active:scale-90'
+                      : 'bg-[#1D3B7A] border-[#5D80C4] cursor-default'
                   } ${
                     hud.selectedRunnerBase === 1
-                      ? 'ring-2 ring-cyan-300 ring-offset-1 ring-offset-[#11182C]'
+                      ? 'ring-2 ring-cyan-300 ring-offset-1 ring-offset-[#0D214D]'
                       : ''
                   }`}
                 />
-                {/* Home plate subtle dot */}
-                <span className="absolute left-1/2 bottom-0.5 -translate-x-1/2 w-1.5 h-1.5 rotate-45 bg-slate-500/70 pointer-events-none" />
+                {/* Home plate dot */}
+                <span className="absolute left-1/2 bottom-0.5 -translate-x-1/2 w-1.5 h-1.5 rotate-45 bg-white/65 pointer-events-none" />
               </div>
             </div>
 
-            {/* B-S-O Pip Lights */}
-            <div className="flex flex-col justify-center gap-0.5 px-2 py-1">
+            {/* Glowing B / S / O Dots */}
+            <div className="bg-[#0B1B3E] flex flex-col justify-center gap-0.5 px-2.5 py-1 border-l border-[#234284]">
               <PipRow
                 label="B"
                 count={hud.balls}
                 max={3}
-                activeClass="bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.95)]"
+                activeClass="bg-[#22D68A] shadow-[0_0_7px_rgba(34,214,138,0.95)]"
               />
               <PipRow
                 label="S"
                 count={hud.strikes}
                 max={2}
-                activeClass="bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.95)]"
+                activeClass="bg-[#FF3B5C] shadow-[0_0_7px_rgba(255,59,92,0.95)]"
               />
               <PipRow
                 label="O"
                 count={hud.outs}
                 max={2}
-                activeClass="bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.95)]"
+                activeClass="bg-[#FFD447] shadow-[0_0_7px_rgba(255,212,71,0.95)]"
               />
             </div>
           </div>
 
-          {/* Batter & Pitcher Card (compact on mobile, full on sm+) */}
-          <div className="hidden md:flex pixel-border bg-[#11182C]/92 px-2.5 py-1.5 items-center gap-3">
-            <div className="flex flex-col gap-0.5">
+          {/* Top-Center-Left Compact Matchup Strip (Desktop / Tablet) */}
+          <div className="hidden md:flex sports-panel rounded-lg bg-[#FAF8F0] text-[#0D1E42] px-2.5 py-1.5 items-center gap-2.5">
+            {/* Batter Pixel Portrait */}
+            <div
+              className="w-10 h-10 rounded-md border-2 overflow-hidden shrink-0 shadow-inner"
+              style={{
+                borderColor: battingTeam.cap,
+                backgroundColor: battingTeam.cap,
+              }}
+            >
+              <img
+                src={batterPortrait}
+                alt={hud.currentBatter.name}
+                className="pixel-canvas w-full h-full object-cover"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
               <div className="flex items-center gap-1.5">
-                <span className="font-pixel text-[9px] text-amber-300">AB</span>
-                <span className="font-pixel text-[10px] text-white tracking-wide">
+                <span className="px-1.5 py-0.5 rounded-xs bg-[#0E2457] font-sports text-[9px] text-[#FFD447] leading-none">
+                  AB
+                </span>
+                <span className="font-sports text-xs text-[#0D1E42] tracking-wide leading-none">
                   {hud.currentBatter.name}
                 </span>
-                <span className="font-retro text-xs px-1 bg-slate-800 text-slate-300 leading-none">
+                <span className="font-hud font-bold text-[10px] px-1.5 py-0.5 rounded-xs bg-[#DCE4F4] text-[#173575] leading-none">
                   {hud.currentBatter.bats}HB
                 </span>
               </div>
-              <div className="flex items-center gap-2 mt-0.5">
+              <div className="flex items-center gap-2">
                 <StatBar
                   label="CON"
                   value={hud.currentBatter.contact}
-                  color="bg-sky-400"
+                  color="bg-[#0284C7]"
                 />
                 <StatBar
                   label="POW"
                   value={hud.currentBatter.power}
-                  color="bg-rose-400"
+                  color="bg-[#E11D48]"
                 />
                 <StatBar
                   label="SPD"
                   value={hud.currentBatter.speed}
-                  color="bg-emerald-400"
+                  color="bg-[#059669]"
                 />
               </div>
             </div>
 
-            <div className="h-7 w-px bg-slate-700/80" />
+            <div className="h-8 w-px bg-[#CFD7E6]" />
 
-            <div className="flex flex-col gap-1 min-w-[66px]">
+            {/* Pitcher Stamina Meter */}
+            <div className="flex flex-col gap-1 min-w-[70px]">
               <div className="flex items-center justify-between">
-                <span className="font-pixel text-[8px] text-slate-400">STM</span>
-                <span className="font-pixel text-[8px] text-slate-200 tabular-nums">
+                <span className="font-hud font-bold text-[10px] text-[#3B517E] leading-none">
+                  STM
+                </span>
+                <span className="font-sports text-[11px] text-[#0D1E42] tabular-nums leading-none">
                   {staminaPct}%
                 </span>
               </div>
-              <div className="w-full h-2 bg-slate-900 border border-slate-700 overflow-hidden">
+              <div className="w-full h-2.5 rounded-xs bg-[#0E224D] border border-[#081533] overflow-hidden p-px">
                 <div
-                  className={`h-full transition-all duration-300 ${staminaColor}`}
+                  className={`h-full rounded-[1px] transition-all duration-300 ${staminaColor}`}
                   style={{ width: `${staminaPct}%` }}
                 />
               </div>
@@ -296,18 +332,18 @@ export const BroadcastHud: React.FC<BroadcastHudProps> = ({
           </div>
         </div>
 
-        {/* Right: Quick Action Icons */}
+        {/* Top-Right Compact Sports Utility Buttons */}
         <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onToggleMute}
             title={hud.muted ? 'Unmute Audio' : 'Mute Audio'}
-            className="pixel-border bg-[#11182C]/92 hover:bg-slate-800 active:translate-y-px p-1.5 sm:p-2 text-slate-200 transition-colors cursor-pointer"
+            className="sports-btn rounded-md bg-gradient-to-b from-[#1A3B82] to-[#0E224D] p-1.5 sm:p-2 text-white cursor-pointer"
           >
             {hud.muted ? (
-              <VolumeX className="w-4 h-4 text-rose-400" />
+              <VolumeX className="w-4 h-4 text-[#FB7185]" />
             ) : (
-              <Volume2 className="w-4 h-4 text-emerald-400" />
+              <Volume2 className="w-4 h-4 text-[#34D399]" />
             )}
           </button>
 
@@ -319,10 +355,10 @@ export const BroadcastHud: React.FC<BroadcastHudProps> = ({
                 ? 'Auto-Fielding ON (tap for Manual)'
                 : 'Manual Fielding (tap for Auto)'
             }
-            className={`pixel-border px-2 py-1.5 sm:py-2 flex items-center gap-1 active:translate-y-px transition-colors cursor-pointer ${
+            className={`sports-btn rounded-md px-2 py-1.5 sm:py-2 flex items-center gap-1 cursor-pointer ${
               hud.autoFielding
-                ? 'bg-emerald-950/90 text-emerald-300'
-                : 'bg-[#11182C]/92 text-slate-300 hover:bg-slate-800'
+                ? 'bg-gradient-to-b from-[#10B981] to-[#047857] text-white'
+                : 'bg-gradient-to-b from-[#F59E0B] to-[#B45309] text-[#0D1E42]'
             }`}
           >
             {hud.autoFielding ? (
@@ -330,7 +366,7 @@ export const BroadcastHud: React.FC<BroadcastHudProps> = ({
             ) : (
               <User className="w-4 h-4" />
             )}
-            <span className="hidden sm:inline font-pixel text-[8px]">
+            <span className="hidden sm:inline font-sports text-[10px] tracking-wide">
               {hud.autoFielding ? 'AUTO' : 'MAN'}
             </span>
           </button>
@@ -340,10 +376,10 @@ export const BroadcastHud: React.FC<BroadcastHudProps> = ({
               type="button"
               onClick={onToggleTouchControls}
               title="Toggle On-Screen Controls"
-              className={`pixel-border p-1.5 sm:p-2 active:translate-y-px transition-colors cursor-pointer ${
+              className={`sports-btn rounded-md p-1.5 sm:p-2 cursor-pointer ${
                 showTouchControls
-                  ? 'bg-sky-950/90 text-sky-300'
-                  : 'bg-[#11182C]/92 text-slate-300 hover:bg-slate-800'
+                  ? 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white'
+                  : 'bg-gradient-to-b from-[#1A3B82] to-[#0E224D] text-[#C8DCFF]'
               }`}
             >
               <Gamepad2 className="w-4 h-4" />
@@ -354,33 +390,46 @@ export const BroadcastHud: React.FC<BroadcastHudProps> = ({
             type="button"
             onClick={onOpenControls}
             title="Controls"
-            className="pixel-border bg-[#11182C]/92 hover:bg-slate-800 active:translate-y-px p-1.5 sm:p-2 text-slate-200 transition-colors cursor-pointer"
+            className="sports-btn rounded-md bg-gradient-to-b from-[#1A3B82] to-[#0E224D] p-1.5 sm:p-2 text-[#7DD3FC] cursor-pointer"
           >
-            <HelpCircle className="w-4 h-4 text-sky-300" />
+            <HelpCircle className="w-4 h-4" />
           </button>
 
           <button
             type="button"
             onClick={onOpenBoxScore}
             title="Box Score"
-            className="pixel-border bg-[#11182C]/92 hover:bg-slate-800 active:translate-y-px p-1.5 sm:p-2 text-slate-200 transition-colors cursor-pointer"
+            className="sports-btn rounded-md bg-gradient-to-b from-[#FFE054] to-[#E09B10] p-1.5 sm:p-2 text-[#0D1E42] cursor-pointer"
           >
-            <ClipboardList className="w-4 h-4 text-amber-300" />
+            <ClipboardList className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Secondary Row: Compact Mobile Batter Strip + Last Pitch Speed Toast */}
+      {/* Secondary Row: Compact Mobile Matchup Pill + Sleek Last Pitch Speed Badge */}
       <div className="flex items-center justify-between gap-2 w-full max-w-6xl mx-auto">
-        {/* Compact mobile batter + stamina pill */}
-        <div className="md:hidden pixel-border bg-[#11182C]/88 px-2 py-1 flex items-center gap-2">
-          <span className="font-pixel text-[8px] text-white truncate max-w-[115px]">
+        {/* Compact mobile batter + portrait + stamina pill */}
+        <div className="md:hidden sports-panel rounded-md bg-[#FAF8F0]/95 text-[#0D1E42] px-2 py-1 flex items-center gap-2">
+          <div
+            className="w-6 h-6 rounded-xs border overflow-hidden shrink-0"
+            style={{
+              borderColor: battingTeam.cap,
+              backgroundColor: battingTeam.cap,
+            }}
+          >
+            <img
+              src={batterPortrait}
+              alt={hud.currentBatter.name}
+              className="pixel-canvas w-full h-full object-cover"
+            />
+          </div>
+          <span className="font-sports text-[11px] text-[#0D1E42] truncate max-w-[105px]">
             {hud.currentBatter.name}
           </span>
-          <span className="font-retro text-xs text-slate-400 leading-none">
-            C{hud.currentBatter.contact} P{hud.currentBatter.power}
+          <span className="font-hud font-bold text-[10px] text-[#3B517E] leading-none">
+            {hud.currentBatter.bats}HB
           </span>
-          <div className="w-10 h-1.5 bg-slate-900 border border-slate-700 overflow-hidden">
+          <div className="w-10 h-2 rounded-xs bg-[#0E224D] border border-[#081533] overflow-hidden p-px">
             <div
               className={`h-full ${staminaColor}`}
               style={{ width: `${staminaPct}%` }}
@@ -388,13 +437,15 @@ export const BroadcastHud: React.FC<BroadcastHudProps> = ({
           </div>
         </div>
 
-        {/* Last Pitch Toast */}
+        {/* Last Pitch Speed Badge */}
         {hud.lastPitchText ? (
-          <div className="ml-auto pixel-border bg-[#0D1528]/92 px-2.5 py-1 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 bg-sky-400" />
-            <span className="font-pixel text-[9px] sm:text-[10px] text-sky-200 tracking-wide">
-              {hud.lastPitchText}
-            </span>
+          <div className="ml-auto sports-slant sports-panel-navy rounded-md bg-gradient-to-r from-[#0E2457] via-[#193F91] to-[#0E2457] border-[#FFD447] px-3 py-1 flex items-center">
+            <div className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#FFD447] shadow-[0_0_6px_#FFD447]" />
+              <span className="font-sports text-[11px] sm:text-xs text-white tracking-wider uppercase">
+                {hud.lastPitchText}
+              </span>
+            </div>
           </div>
         ) : (
           <div />

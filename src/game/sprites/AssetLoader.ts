@@ -7,6 +7,8 @@ export interface BaseballAssets {
   catcher: HTMLImageElement;
   umpire: HTMLImageElement;
   fielder: HTMLImageElement[];
+  fielderRed: HTMLImageElement[];
+  fielderGreen: HTMLImageElement[];
 }
 
 function loadImg(src: string, onDone: () => void): HTMLImageElement {
@@ -18,7 +20,7 @@ function loadImg(src: string, onDone: () => void): HTMLImageElement {
 }
 
 export function createBaseballAssets(onReady?: () => void): BaseballAssets {
-  let remaining = 16;
+  let remaining = 24;
   const assets: BaseballAssets = {
     loaded: false,
     stadiumAtBat: null as unknown as HTMLImageElement,
@@ -28,6 +30,8 @@ export function createBaseballAssets(onReady?: () => void): BaseballAssets {
     catcher: null as unknown as HTMLImageElement,
     umpire: null as unknown as HTMLImageElement,
     fielder: [],
+    fielderRed: [],
+    fielderGreen: [],
   };
 
   const tick = () => {
@@ -60,8 +64,29 @@ export function createBaseballAssets(onReady?: () => void): BaseballAssets {
     loadImg('./assets/fielder-2.png', tick),
     loadImg('./assets/fielder-3.png', tick),
   ];
+  assets.fielderRed = [
+    loadImg('./assets/fielder-red-0.png', tick),
+    loadImg('./assets/fielder-red-1.png', tick),
+    loadImg('./assets/fielder-red-2.png', tick),
+    loadImg('./assets/fielder-red-3.png', tick),
+  ];
+  assets.fielderGreen = [
+    loadImg('./assets/fielder-green-0.png', tick),
+    loadImg('./assets/fielder-green-1.png', tick),
+    loadImg('./assets/fielder-green-2.png', tick),
+    loadImg('./assets/fielder-green-3.png', tick),
+  ];
 
   return assets;
+}
+
+export function getTeamFielderFrames(
+  assets: BaseballAssets,
+  teamId: string,
+): HTMLImageElement[] {
+  if (teamId === 'crimson-sox') return assets.fielderRed;
+  if (teamId === 'jade-dragons') return assets.fielderGreen;
+  return assets.fielder;
 }
 
 export function drawImgAnchored(

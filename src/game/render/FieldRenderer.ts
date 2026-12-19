@@ -8,7 +8,11 @@ import {
   type RunnerEntity,
   type TeamPalette,
 } from '../types';
-import { drawImgAnchored, type BaseballAssets } from '../sprites/AssetLoader';
+import {
+  drawImgAnchored,
+  getTeamFielderFrames,
+  type BaseballAssets,
+} from '../sprites/AssetLoader';
 import type { ParticleSystem } from './ParticleSystem';
 
 export const FIELD_W = 960;
@@ -71,24 +75,36 @@ export class FieldRenderer {
       ctx.translate(Math.round(state.screenShake.x * 2), Math.round(state.screenShake.y * 2));
     }
 
-    // 1. Lush 16-bit Overhead Baseball Stadium (960x540)
+    // 1. Bright Daytime 16-bit Overhead Baseball Stadium (960x540)
     if (this.assets.stadiumField.complete && this.assets.stadiumField.naturalWidth > 0) {
       ctx.drawImage(this.assets.stadiumField, 0, 0, FIELD_W, FIELD_H);
     } else {
-      ctx.fillStyle = '#2D7029';
+      ctx.fillStyle = '#3B8D35';
       ctx.fillRect(0, 0, FIELD_W, FIELD_H);
     }
 
-    // 2. Subtle base throw key labels when player is fielding
+    // 2. Crisp base throw key labels when player is fielding
     if (state.controlledFielderId) {
       this.drawBaseLabels(ctx);
     }
 
-    // 3. Pulsing Fly-Ball Landing Target Reticle
+    // 3. Pulsing Yellow Fly-Ball Landing Ring
     if (state.prediction && !state.ball.bounced && state.ball.pos.z > 6 && !state.prediction.isHomeRun) {
       const lp = worldToScreen(state.prediction.landX, state.prediction.landY);
-      const pulse = 10 + Math.sin(state.time * 12) * 3;
-      ctx.strokeStyle = '#F2C94C';
+      const pulse = 11 + Math.sin(state.time * 12) * 3.5;
+      ctx.save();
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.20)';
+      ctx.beginPath();
+      ctx.ellipse(lp.sx, lp.sy, pulse, pulse * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#0B1020';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.ellipse(lp.sx, lp.sy, pulse, pulse * 0.55, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FACC15';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.ellipse(lp.sx, lp.sy, pulse, pulse * 0.55, 0, 0, Math.PI * 2);
@@ -102,6 +118,7 @@ export class FieldRenderer {
       ctx.moveTo(lp.sx + 5, lp.sy - 3);
       ctx.lineTo(lp.sx - 5, lp.sy + 3);
       ctx.stroke();
+      ctx.restore();
     }
 
     // 4. Depth-sorted Fielders & Baserunners
@@ -148,21 +165,26 @@ export class FieldRenderer {
 
   private drawBaseLabels(ctx: CanvasRenderingContext2D): void {
     const labels: Array<{ idx: 0 | 1 | 2 | 3; text: string; ox: number; oy: number }> = [
-      { idx: 1, text: '1B', ox: 24, oy: 4 },
-      { idx: 2, text: '2B', ox: 0, oy: -18 },
-      { idx: 3, text: '3B', ox: -24, oy: 4 },
-      { idx: 0, text: 'H', ox: 0, oy: 20 },
+      { idx: 1, text: '1B', ox: 26, oy: 4 },
+      { idx: 2, text: '2B', ox: 0, oy: -20 },
+      { idx: 3, text: '3B', ox: -26, oy: 4 },
+      { idx: 0, text: 'H', ox: 0, oy: 22 },
     ];
     ctx.save();
-    ctx.font = 'bold 9px "Press Start 2P", monospace';
+    ctx.font = 'bold 12px "Russo One", sans-serif';
     ctx.textAlign = 'center';
     for (const l of labels) {
       const c = BASE_COORDS[l.idx];
       const sp = worldToScreen(c.x, c.y);
-      ctx.fillStyle = 'rgba(11, 16, 32, 0.78)';
-      ctx.fillRect(sp.sx + l.ox - 13, sp.sy + l.oy - 10, 26, 14);
-      ctx.fillStyle = '#F2C94C';
-      ctx.fillText(l.text, sp.sx + l.ox, sp.sy + l.oy + 1);
+      ctx.fillStyle = 'rgba(11, 16, 32, 0.88)';
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(sp.sx + l.ox - 15, sp.sy + l.oy - 11, 30, 18, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FACC15';
+      ctx.fillText(l.text, sp.sx + l.ox, sp.sy + l.oy + 2);
     }
     ctx.restore();
   }
@@ -193,7 +215,8 @@ export class FieldRenderer {
     ctx.ellipse(sp.sx, sp.sy, Math.round(13 * sp.scale), Math.round(5.5 * sp.scale), 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    drawImgAnchored(ctx, this.assets.fielder[frame], sp.sx, sp.sy + 2, sp.scale * 1.05, f.facingLeft);
+    const defFrames = getTeamFielderFrames(this.assets, state.fieldingTeam.id);
+    drawImgAnchored(ctx, defFrames[frame], sp.sx, sp.sy + 2, sp.scale * 1.05, f.facingLeft);
 
     // Bouncing yellow indicator triangle above controlled fielder
     if (isControlled) {
@@ -231,7 +254,8 @@ export class FieldRenderer {
     ctx.stroke();
 
     const facingLeft = r.baseTo === 3 || r.baseTo === 2;
-    drawImgAnchored(ctx, this.assets.fielder[frame], sp.sx, sp.sy + 2, sp.scale * 1.02, facingLeft);
+    const runFrames = getTeamFielderFrames(this.assets, battingTeam.id);
+    drawImgAnchored(ctx, runFrames[frame], sp.sx, sp.sy + 2, sp.scale * 1.02, facingLeft);
   }
 
   private drawBallInField(ctx: CanvasRenderingContext2D, ball: BallState): void {
@@ -281,21 +305,42 @@ export class FieldRenderer {
 
   private drawCallout(ctx: CanvasRenderingContext2D, callout: CalloutBanner): void {
     ctx.save();
-    ctx.translate(FIELD_W / 2, 168);
+    const progress = 1 - callout.timer / Math.max(0.01, callout.maxTimer);
+    const scale = progress < 0.12 ? 1.24 - (progress / 0.12) * 0.24 : 1;
+
+    ctx.translate(FIELD_W / 2, 164);
+    ctx.scale(scale, scale);
     ctx.textAlign = 'center';
-    ctx.font = 'bold 28px "Press Start 2P", monospace';
-    ctx.lineWidth = 6;
+    ctx.lineJoin = 'round';
+
+    // Slanted bold sports-broadcast display banner
+    ctx.save();
+    ctx.transform(1, 0, -0.14, 1, 0, 0);
+    ctx.font = 'bold 44px "Russo One", sans-serif';
+    ctx.lineWidth = 9;
     ctx.strokeStyle = '#0B1020';
     ctx.strokeText(callout.text, 0, 0);
     ctx.fillStyle = callout.color;
     ctx.fillText(callout.text, 0, 0);
+    ctx.restore();
 
     if (callout.subtext) {
-      ctx.font = 'bold 13px "Press Start 2P", monospace';
+      ctx.font = 'bold 17px "Russo One", sans-serif';
+      const metrics = ctx.measureText(callout.subtext);
+      const pillW = Math.max(160, metrics.width + 32);
+      ctx.fillStyle = 'rgba(11, 16, 32, 0.88)';
+      ctx.strokeStyle = callout.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-pillW / 2, 12, pillW, 28, 6);
+      ctx.fill();
+      ctx.stroke();
+
       ctx.lineWidth = 4;
-      ctx.strokeText(callout.subtext, 0, 26);
+      ctx.strokeStyle = '#0B1020';
+      ctx.strokeText(callout.subtext, 0, 32);
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(callout.subtext, 0, 26);
+      ctx.fillText(callout.subtext, 0, 32);
     }
     ctx.restore();
   }
