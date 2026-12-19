@@ -71,6 +71,9 @@ export function App() {
     });
     controllerRef.current = ctrl;
     ctrl.start();
+    if (new URLSearchParams(window.location.search).get('autostart') === '1') {
+      ctrl.startNewGame(DEFAULT_CONFIG);
+    }
     return () => {
       ctrl.destroy();
       controllerRef.current = null;
@@ -90,13 +93,19 @@ export function App() {
   const isPlaying = hud.phase !== 'TITLE';
 
   return (
-    <div className="relative w-full h-[100dvh] bg-[#0B1020] overflow-hidden flex flex-col items-center justify-center">
+    <div className="relative w-full h-[100dvh] bg-[#0B1020] overflow-hidden flex flex-col items-center justify-between sm:justify-center">
       {/* Crisp 16:9 Pixel Canvas Container */}
-      <div className="relative w-full h-full flex items-center justify-center p-0 sm:p-2">
+      <div
+        className={`relative w-full flex items-center justify-center p-0 sm:p-2 ${
+          isPlaying && showTouchControls
+            ? 'flex-1 min-h-0 pt-14 sm:pt-0'
+            : 'h-full'
+        }`}
+      >
         <canvas
           ref={canvasRef}
-          width={480}
-          height={270}
+          width={960}
+          height={540}
           className="pixel-canvas w-full max-w-full max-h-full aspect-video object-contain bg-[#11162C] shadow-[0_0_50px_rgba(0,0,0,0.75)]"
         />
       </div>

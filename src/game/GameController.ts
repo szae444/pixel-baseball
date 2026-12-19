@@ -37,7 +37,10 @@ import {
   decideCpuSwing,
   updateFielderAI,
 } from './ai/BaseballAI';
-import { SpriteCache } from './sprites/PixelSprites';
+import {
+  createBaseballAssets,
+  type BaseballAssets,
+} from './sprites/AssetLoader';
 import { AT_BAT_H, AT_BAT_W, AtBatRenderer, zoneToScreen } from './render/AtBatRenderer';
 import { FieldRenderer, worldToScreen } from './render/FieldRenderer';
 import { ParticleSystem } from './render/ParticleSystem';
@@ -88,7 +91,7 @@ export class GameController {
   private ctx: CanvasRenderingContext2D;
   public readonly input: InputManager;
   private sound: SoundEngine;
-  private sprites: SpriteCache;
+  private assets: BaseballAssets;
   private atBatRenderer: AtBatRenderer;
   private fieldRenderer: FieldRenderer;
   private particles: ParticleSystem;
@@ -228,9 +231,9 @@ export class GameController {
     this.rng = new SeededRNG();
     this.input = new InputManager();
     this.sound = new SoundEngine();
-    this.sprites = new SpriteCache();
-    this.atBatRenderer = new AtBatRenderer(this.sprites);
-    this.fieldRenderer = new FieldRenderer(this.sprites);
+    this.assets = createBaseballAssets();
+    this.atBatRenderer = new AtBatRenderer(this.assets);
+    this.fieldRenderer = new FieldRenderer(this.assets);
     this.particles = new ParticleSystem();
 
     this.loadTeamsFromConfig();
@@ -243,13 +246,13 @@ export class GameController {
   }
 
   private loadTeamsFromConfig(): void {
-    // Player is HOME team (bats bottom, pitches top); CPU is AWAY team
-    this.homeTeam = TEAMS[this.config.playerTeamIndex % TEAMS.length];
+    // Player is AWAY team so you BAT FIRST in the Top of the 1st!
+    this.awayTeam = TEAMS[this.config.playerTeamIndex % TEAMS.length];
     const cpuIdx =
       this.config.cpuTeamIndex === this.config.playerTeamIndex
         ? (this.config.playerTeamIndex + 1) % TEAMS.length
         : this.config.cpuTeamIndex % TEAMS.length;
-    this.awayTeam = TEAMS[cpuIdx];
+    this.homeTeam = TEAMS[cpuIdx];
   }
 
   public start(): void {
@@ -333,8 +336,8 @@ export class GameController {
   }
 
   private get playerIsBatting(): boolean {
-    // Player is Home team -> bats in bottom of inning
-    return !this.isTop;
+    // Player is Away team -> bats in Top of every inning (instant hitting!)
+    return this.isTop;
   }
 
   private get battingTeam(): TeamConfig {

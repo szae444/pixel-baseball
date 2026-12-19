@@ -44,13 +44,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   return (
     <div className="fixed inset-0 z-40 overflow-y-auto bg-[#080D1B] flex flex-col items-center justify-center p-4 sm:p-6">
-      {/* Stadium night sky glow & pixel diamond backdrop */}
+      {/* Generated 16-bit Dusk Stadium Backdrop */}
+      <img
+        src="./assets/stadium-atbat.png"
+        alt=""
+        aria-hidden="true"
+        className="pixel-canvas pointer-events-none fixed inset-0 w-full h-full object-cover opacity-45"
+      />
       <div
-        className="pointer-events-none fixed inset-0 opacity-40"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 20% 10%, rgba(56,189,248,0.28), transparent 40%), radial-gradient(circle at 80% 10%, rgba(251,191,36,0.24), transparent 40%), radial-gradient(circle at 50% 90%, rgba(16,185,129,0.25), transparent 55%)',
-        }}
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 bg-gradient-to-b from-[#080D1B]/72 via-[#080D1B]/55 to-[#080D1B]/88"
       />
 
       <div className="relative z-10 w-full max-w-2xl flex flex-col items-center gap-5 sm:gap-6 my-auto">
